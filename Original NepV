@@ -9042,6 +9042,14 @@ MJ_PackIds = {
     Idle = 135405980392209,
 }
 
+function MJ_Notify(msg)
+    print("[MJ] " .. msg)
+    if MJ_StatusLabel then pcall(function() MJ_StatusLabel.Text = msg end) end
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "MJ", Text = msg, Duration = 6})
+    end)
+end
+
 function MJ_UsePackJoints()
     pcall(function()
         RW.Parent = nil
@@ -9083,7 +9091,7 @@ function MJ_BuildHelper()
         return game:GetService("Players"):CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
     end)
     if not ok or not dummy then
-        warn("[MJ] could not build the R15 helper rig: " .. tostring(dummy))
+        MJ_Notify("could not build the R15 helper rig: " .. tostring(dummy))
         return nil
     end
     dummy.Name = "MJ_R15Helper"
@@ -9144,7 +9152,7 @@ function MJ_TogglePack()
         for _, c in ipairs(hatSyncs) do
             if c.auto then c.mode = MJ_PrevSwordMode or 1 end
         end
-        print("[MJ] animation pack OFF")
+        MJ_Notify("animation pack OFF")
         return
     end
 
@@ -9171,7 +9179,7 @@ function MJ_TogglePack()
         }
         local dh = dummy:FindFirstChildOfClass("Humanoid")
         animator = dh and (dh:FindFirstChildOfClass("Animator") or Instance.new("Animator", dh))
-        if not animator then warn("[MJ] helper rig has no Animator") return end
+        if not animator then MJ_Notify("helper rig has no Animator") return end
     end
 
     MJ_UsePackJoints()
@@ -9246,19 +9254,103 @@ function MJ_TogglePack()
             MJ_PackTracks[current]:Play(0.1)
         end
 
+        if dj and not MJ_Moved then
+            for _, j in pairs(dj) do
+                local tcf = j.Transform
+                if tcf.Position.Magnitude > 0.02 or (tcf.LookVector - Vector3.new(0, 0, -1)).Magnitude > 0.03 then
+                    MJ_Moved = true
+                    break
+                end
+            end
+        end
         if dj then
             local okr, errr = pcall(MJ_Retarget, dj)
             if not okr and not MJ_RetargetWarned then
                 MJ_RetargetWarned = true
-                warn("[MJ] retarget error: " .. tostring(errr))
+                MJ_Notify("retarget error: " .. tostring(errr))
             end
         end
     end)
-    print("[MJ] animation pack ON (R15 -> R6)")
+    MJ_Moved = false
+    MJ_Notify("animation pack ON (" .. (MJ_DirectR6 and "direct R6" or "R15 -> R6") .. ")")
+
+    -- self-check after 2 seconds: did the animations load, and is anything moving?
+    task.spawn(function()
+        task.wait(2)
+        if not MJ_PackOn then return end
+        local loaded, total = 0, 0
+        for _, tr in pairs(MJ_PackTracks) do
+            total = total + 1
+            if tr.Length > 0 then loaded = loaded + 1 end
+        end
+        if loaded == 0 then
+            MJ_Notify("0/" .. total .. " animations loaded - the game is blocking these ids")
+        elseif not MJ_DirectR6 and not MJ_Moved then
+            MJ_Notify("no R15 movement, switching to direct R6 playback")
+            MJ_TogglePack()
+            MJ_DirectR6 = true
+            MJ_TogglePack()
+        else
+            MJ_Notify(loaded .. "/" .. total .. " animations loaded and playing")
+        end
+    end)
 end
 
+-- on-screen button for the animation pack (same as pressing 6)
+pcall(function()
+    local parent = (gethui and gethui()) or game:GetService("CoreGui")
+    local old = parent:FindFirstChild("MJPackButton")
+    if old then old:Destroy() end
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "MJPackButton"
+    gui.ResetOnSpawn = false
+    gui.Parent = parent
+
+    local frame = Instance.new("Frame", gui)
+    frame.Size = UDim2.new(0, 200, 0, 84)
+    frame.Position = UDim2.new(0, 10, 0.55, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    frame.BackgroundTransparency = 0.15
+    frame.Active = true
+    frame.Draggable = true
+
+    local b = Instance.new("TextButton", frame)
+    b.Size = UDim2.new(1, -16, 0, 40)
+    b.Position = UDim2.new(0, 8, 0, 6)
+    b.Text = "Anim pack: OFF"
+    b.TextScaled = true
+    b.BackgroundColor3 = Color3.fromRGB(40, 90, 60)
+    b.TextColor3 = Color3.new(1, 1, 1)
+
+    local status = Instance.new("TextLabel", frame)
+    status.Size = UDim2.new(1, -16, 0, 30)
+    status.Position = UDim2.new(0, 8, 0, 50)
+    status.BackgroundTransparency = 1
+    status.TextColor3 = Color3.new(1, 1, 1)
+    status.TextScaled = true
+    status.TextWrapped = true
+    status.Text = "tap to start"
+    MJ_StatusLabel = status
+
+    b.MouseButton1Click:Connect(function()
+        local ok, err = pcall(MJ_TogglePack)
+        if not ok then MJ_Notify("pack error: " .. tostring(err)) end
+        b.Text = MJ_PackOn and "Anim pack: ON" or "Anim pack: OFF"
+    end)
+    -- keep the label right even when the key 6 or the self-check changes it
+    task.spawn(function()
+        while gui.Parent do
+            b.Text = MJ_PackOn and "Anim pack: ON" or "Anim pack: OFF"
+            task.wait(0.5)
+        end
+    end)
+end)
+
 mouse.KeyDown:connect(function(k)
-if k == "6" then MJ_TogglePack() end
+if k == "6" then
+    local okk, errk = pcall(MJ_TogglePack)
+    if not okk then MJ_Notify("pack error: " .. tostring(errk)) end
+end
 if k == "f" and attack == false and equipped == false then
 	equip()
 elseif k == "f" and attack == false and equipped == true then
