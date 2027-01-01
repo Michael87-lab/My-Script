@@ -5976,42 +5976,18 @@ end
 local Bullet = Global.RealChar:FindFirstChild("Bullet")
 local funnyfunction
 local funnyattacking = "yes"
-local Hat = Character:FindFirstChild("Accessory (Neptunian V Sword)")
-local HatAlt = Character:FindFirstChild("Accessory (Neptunian V Sword)")
+local Hat = Character:FindFirstChild("Accessory (NepV)")
+local HatAlt = Character:FindFirstChild("Accessory (NepV)")
 if HatAlt and Hat then
 	HatAlt = nil
 end
-local hatWeld
-local function weldSword(accessory)
-	local handle = accessory:FindFirstChild("Handle")
-	if not handle then return end
-	handle:BreakJoints()
-	handle.CFrame = weaponweld.Parent.CFrame * CFrame.new(-2.6, 0, 0) * CFrame.Angles(math.rad(2),0,math.rad(-45))
-	handle.Velocity = Vector3.new()
-	hatWeld = Instance.new("WeldConstraint")
-	hatWeld.Part0 = weaponweld.Parent
-	hatWeld.Part1 = handle
-	hatWeld.Parent = handle
-end
-local function unweldSword()
-	if hatWeld then
-		hatWeld:Destroy()
-		hatWeld = nil
-	end
-end
 if Hat then
-	weldSword(Hat)
+	Hat.Handle:BreakJoints()
+	table.insert(Events, game:GetService("RunService").PostSimulation:Connect(function()
+		Hat.Handle.CFrame = weaponweld.Parent.CFrame * CFrame.new(-2.6, 0, 0) * CFrame.Angles(math.rad(2),0,math.rad(-45))
+		Hat.Handle.Velocity = Vector3.new()
+	end))
 end
-table.insert(Events, Character.ChildAdded:Connect(function(child)
-	if child.Name == "Accessory (NepV)" and child:IsA("Accessory") then
-		weldSword(child)
-	end
-end))
-table.insert(Events, Character.ChildRemoved:Connect(function(child)
-	if child.Name == "Accessory (NepV)" then
-		unweldSword()
-	end
-end))
 if HatAlt then
 	HatAlt.Handle:BreakJoints()
 	table.insert(Events, game:GetService("RunService").PostSimulation:Connect(function()
